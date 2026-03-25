@@ -1,0 +1,9 @@
+{
+  "exact_match_accuracy": 0.0,
+  "top_k_accuracy": 1.0,
+  "num_examples": 2,
+  "per_mdc_accuracy": {
+    "05": 0.0,
+    "04": 0.0
+  }
+}

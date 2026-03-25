@@ -1,0 +1,16 @@
+default_version: "43"
+versions:
+  - version: "43"
+    effective_start: "2025-10-01"
+    effective_end: "2026-03-31"
+    grouper_command:
+      - "python"
+      - "-m"
+      - "ms_drg_slm.mock_grouper"
+  - version: "43.1"
+    effective_start: "2026-04-01"
+    effective_end: "2026-09-30"
+    grouper_command:
+      - "python"
+      - "-m"
+      - "ms_drg_slm.mock_grouper"

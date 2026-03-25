@@ -1,0 +1,9 @@
+# Blueprint for https://render.com — Web Service with Docker.
+# Dashboard: New → Blueprint → connect repo, or New → Web Service → Docker.
+services:
+  - type: web
+    name: ms-drg-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health

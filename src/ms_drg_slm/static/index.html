@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MS-DRG Hybrid Prediction</title>
+<style>
+  :root {
+    --bg: #0f172a; --surface: #1e293b; --surface2: #334155;
+    --border: #475569; --text: #f1f5f9; --muted: #94a3b8;
+    --accent: #3b82f6; --accent-hover: #2563eb;
+    --green: #22c55e; --yellow: #eab308; --red: #ef4444;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh; display: flex; flex-direction: column;
+  }
+  header {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 1rem 2rem; display: flex; align-items: center; gap: 1rem;
+  }
+  header h1 { font-size: 1.25rem; font-weight: 600; }
+  .status-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--muted); flex-shrink: 0;
+  }
+  .status-dot.ok { background: var(--green); }
+  .status-dot.degraded { background: var(--yellow); }
+  .status-dot.error { background: var(--red); }
+  main {
+    flex: 1; max-width: 1100px; width: 100%;
+    margin: 0 auto; padding: 2rem 1.5rem;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;
+  }
+  @media (max-width: 768px) { main { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1.5rem;
+  }
+  .card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1.25rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  .form-grid .full { grid-column: 1 / -1; }
+  label { display: flex; flex-direction: column; gap: .3rem; font-size: .8rem; color: var(--muted); }
+  input, select, textarea {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: .55rem .75rem; font-size: .9rem;
+    transition: border .15s;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 56px; font-family: monospace; font-size: .82rem; }
+
+  .btn-row { display: flex; gap: .75rem; margin-top: 1rem; }
+  button {
+    padding: .6rem 1.4rem; border: none; border-radius: 6px;
+    font-size: .9rem; font-weight: 500; cursor: pointer; transition: background .15s;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  .btn-ghost:hover { background: var(--surface2); }
+
+  .result-area { min-height: 200px; display: flex; flex-direction: column; }
+  .result-placeholder { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .9rem; }
+  .result-content { flex: 1; }
+
+  .mode-badge {
+    display: inline-block; padding: .25rem .7rem; border-radius: 20px;
+    font-size: .78rem; font-weight: 600; margin-bottom: 1rem;
+  }
+  .mode-badge.grouper_final { background: rgba(34,197,94,.15); color: var(--green); }
+  .mode-badge.model_provisional { background: rgba(59,130,246,.15); color: var(--accent); }
+  .mode-badge.abstain { background: rgba(239,68,68,.15); color: var(--red); }
+
+  .prediction-list { list-style: none; }
+  .prediction-item {
+    display: flex; align-items: center; gap: 1rem;
+    padding: .6rem 0; border-bottom: 1px solid var(--border);
+  }
+  .prediction-item:last-child { border-bottom: none; }
+  .drg-code { font-size: 1.5rem; font-weight: 700; min-width: 60px; }
+  .conf-bar-bg {
+    flex: 1; height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden;
+  }
+  .conf-bar {
+    height: 100%; border-radius: 4px; transition: width .4s ease;
+  }
+  .conf-bar.high { background: var(--green); }
+  .conf-bar.med  { background: var(--yellow); }
+  .conf-bar.low  { background: var(--red); }
+  .conf-pct { font-size: .85rem; color: var(--muted); min-width: 52px; text-align: right; }
+
+  .reason { margin-top: 1rem; font-size: .82rem; color: var(--muted); font-style: italic; }
+  .error-msg { color: var(--red); font-size: .9rem; }
+
+  .samples { margin-top: .5rem; }
+  .sample-btn {
+    display: block; width: 100%; text-align: left; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 6px; padding: .5rem .75rem;
+    color: var(--text); font-size: .82rem; cursor: pointer; margin-bottom: .4rem;
+    transition: border .15s;
+  }
+  .sample-btn:hover { border-color: var(--accent); }
+  .sample-btn .label { font-weight: 600; }
+  .sample-btn .meta { color: var(--muted); font-size: .78rem; }
+
+  footer { text-align: center; padding: 1rem; font-size: .75rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="status-dot" id="statusDot"></div>
+  <h1>MS-DRG Hybrid Prediction</h1>
+</header>
+
+<main>
+  <div class="card">
+    <h2>Encounter Input</h2>
+    <form id="encounterForm" class="form-grid" autocomplete="off">
+      <label>Encounter ID <input name="encounter_id" value="enc-test-01"></label>
+      <label>Patient Age <input name="patient_age" type="number" min="0" max="130" value="58"></label>
+      <label>Sex
+        <select name="sex"><option value="M">Male</option><option value="F" selected>Female</option></select>
+      </label>
+      <label>Discharge Status <input name="discharge_status" value="01"></label>
+      <label>Admit Date <input name="admit_date" type="date" value="2026-01-16"></label>
+      <label>Discharge Date <input name="discharge_date" type="date" value="2026-01-20"></label>
+      <label class="full">Principal Diagnosis <input name="principal_diagnosis" value="J189"></label>
+      <label class="full">Secondary Diagnoses <small>(comma-separated)</small>
+        <input name="secondary_diagnoses" value="E1165,I10">
+      </label>
+      <label class="full">Principal Procedure <input name="principal_procedure" value=""></label>
+      <label class="full">Secondary Procedures <small>(comma-separated)</small>
+        <input name="secondary_procedures" value="">
+      </label>
+      <label class="full">POA Flags <small>(comma-separated)</small>
+        <input name="poa_flags" value="Y,Y,Y">
+      </label>
+      <label>Hospital ID <input name="hospital_id" value="anon_001"></label>
+      <label>Coder Status
+        <select name="coder_status"><option value="concurrent" selected>Concurrent</option><option value="final">Final</option></select>
+      </label>
+      <div class="full btn-row">
+        <button type="submit" class="btn-primary" id="submitBtn">Predict DRG</button>
+        <button type="button" class="btn-ghost" id="clearBtn">Clear</button>
+      </div>
+    </form>
+
+    <div class="samples">
+      <h2 style="margin-top:1.25rem">Sample Encounters</h2>
+      <button class="sample-btn" data-sample="0"><span class="label">Heart failure w/ ventilator</span><br><span class="meta">72 M · final · I509 + procedures</span></button>
+      <button class="sample-btn" data-sample="1"><span class="label">Pneumonia (concurrent)</span><br><span class="meta">58 F · concurrent · J189</span></button>
+      <button class="sample-btn" data-sample="2"><span class="label">Sepsis (concurrent)</span><br><span class="meta">47 F · concurrent · A419</span></button>
+    </div>
+  </div>
+
+  <div class="card result-area">
+    <h2>Prediction Result</h2>
+    <div class="result-placeholder" id="placeholder">Submit an encounter to see predictions</div>
+    <div class="result-content" id="resultContent" style="display:none"></div>
+  </div>
+</main>
+
+<footer>MS-DRG Hybrid Prediction System &middot; CMS Grouper remains source of truth for final DRGs</footer>
+
+<script>
+const SAMPLES = [
+  {encounter_id:"enc-001",patient_age:72,sex:"M",discharge_status:"01",admit_date:"2026-01-14",discharge_date:"2026-01-18",principal_diagnosis:"I509",secondary_diagnoses:"E119,N179,J9601",principal_procedure:"5A1955Z",secondary_procedures:"02HV33Z",poa_flags:"Y,Y,N,Y",hospital_id:"anon_001",coder_status:"final"},
+  {encounter_id:"enc-002",patient_age:58,sex:"F",discharge_status:"01",admit_date:"2026-01-16",discharge_date:"2026-01-20",principal_diagnosis:"J189",secondary_diagnoses:"E1165,I10",principal_procedure:"",secondary_procedures:"",poa_flags:"Y,Y,Y",hospital_id:"anon_001",coder_status:"concurrent"},
+  {encounter_id:"enc-004",patient_age:47,sex:"F",discharge_status:"01",admit_date:"2026-01-09",discharge_date:"2026-01-12",principal_diagnosis:"A419",secondary_diagnoses:"N390",principal_procedure:"",secondary_procedures:"",poa_flags:"Y,Y",hospital_id:"anon_002",coder_status:"concurrent"},
+];
+
+const form = document.getElementById('encounterForm');
+const submitBtn = document.getElementById('submitBtn');
+const clearBtn = document.getElementById('clearBtn');
+const placeholder = document.getElementById('placeholder');
+const resultContent = document.getElementById('resultContent');
+const statusDot = document.getElementById('statusDot');
+
+function csvToArr(s) { return s ? s.split(',').map(v => v.trim()).filter(Boolean) : []; }
+
+function fillForm(data) {
+  for (const [k, v] of Object.entries(data)) {
+    const el = form.elements[k];
+    if (el) el.value = Array.isArray(v) ? v.join(',') : v;
+  }
+}
+
+document.querySelectorAll('.sample-btn').forEach(btn => {
+  btn.addEventListener('click', () => fillForm(SAMPLES[btn.dataset.sample]));
+});
+
+clearBtn.addEventListener('click', () => {
+  form.reset();
+  placeholder.style.display = 'flex';
+  resultContent.style.display = 'none';
+});
+
+async function checkHealth() {
+  try {
+    const r = await fetch('/health');
+    const d = await r.json();
+    statusDot.className = 'status-dot ' + (d.status === 'ok' ? 'ok' : 'degraded');
+  } catch { statusDot.className = 'status-dot error'; }
+}
+checkHealth();
+setInterval(checkHealth, 30000);
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Predicting…';
+  placeholder.style.display = 'none';
+  resultContent.style.display = 'block';
+  resultContent.innerHTML = '';
+
+  const fd = new FormData(form);
+  const body = {
+    encounter_id: fd.get('encounter_id'),
+    patient_age: parseInt(fd.get('patient_age'), 10),
+    sex: fd.get('sex'),
+    discharge_status: fd.get('discharge_status'),
+    admit_date: fd.get('admit_date'),
+    discharge_date: fd.get('discharge_date'),
+    principal_diagnosis: fd.get('principal_diagnosis'),
+    secondary_diagnoses: csvToArr(fd.get('secondary_diagnoses')),
+    principal_procedure: fd.get('principal_procedure') || '',
+    secondary_procedures: csvToArr(fd.get('secondary_procedures')),
+    poa_flags: csvToArr(fd.get('poa_flags')),
+    hospital_id: fd.get('hospital_id'),
+    coder_status: fd.get('coder_status'),
+  };
+
+  try {
+    const r = await fetch('/infer', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    if (!r.ok) { const err = await r.json().catch(()=>({})); throw new Error(err.detail || r.statusText); }
+    const data = await r.json();
+    renderResult(data);
+  } catch (err) {
+    resultContent.innerHTML = `<p class="error-msg">Error: ${err.message}</p>`;
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Predict DRG';
+  }
+});
+
+function renderResult(data) {
+  let html = `<span class="mode-badge ${data.mode}">${data.mode.replace(/_/g, ' ')}</span>`;
+  if (data.predictions && data.predictions.length) {
+    html += '<ul class="prediction-list">';
+    for (const p of data.predictions) {
+      const pct = (p.confidence * 100).toFixed(1);
+      const cls = p.confidence >= .6 ? 'high' : p.confidence >= .3 ? 'med' : 'low';
+      html += `<li class="prediction-item">
+        <span class="drg-code">${p.ms_drg}</span>
+        <div class="conf-bar-bg"><div class="conf-bar ${cls}" style="width:${pct}%"></div></div>
+        <span class="conf-pct">${pct}%</span>
+      </li>`;
+    }
+    html += '</ul>';
+  } else {
+    html += '<p style="margin-top:1rem;color:var(--muted)">No predictions emitted (model abstained).</p>';
+  }
+  if (data.reason) html += `<p class="reason">${data.reason}</p>`;
+  resultContent.innerHTML = html;
+}
+</script>
+</body>
+</html>
